@@ -1,13 +1,12 @@
 # FastAPI
 fastapi
-uvicorn[standard]
+uvicorn
 
 # MongoDB
 pymongo
 motor
 
 # Data Processing
-pandas
 numpy
 
 # Machine Learning
@@ -15,7 +14,7 @@ scikit-learn
 joblib
 
 # Computer Vision
-opencv-python
+opencv-python-headless
 
 # Data Validation
 pydantic
@@ -23,6 +22,7 @@ pydantic-settings
 
 # Authentication & Security
 clerk-backend-api
+passlib[bcrypt]
 
 # File Upload
 python-multipart
@@ -32,11 +32,3 @@ python-dotenv
 
 # HTTP Requests
 httpx
-
-# Testing
-pytest
-pytest-asyncio
-
-# Authentication & Security
-clerk-backend-api
-passlib[bcrypt]

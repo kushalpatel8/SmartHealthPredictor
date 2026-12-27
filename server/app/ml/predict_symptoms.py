@@ -1,7 +1,7 @@
 import os
 import re
+import csv
 import joblib
-import pandas as pd
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -15,32 +15,46 @@ DATASETS_DIR = os.path.join(BASE_DIR, 'datasets')
 rf_model = None
 label_encoder = None
 all_symptoms = []
-df_desc = pd.DataFrame()
-df_prec = pd.DataFrame()
+desc_records = []       # List of {"disease": str, "disease_clean": str, "description": str}
+prec_map = {}           # Dict of disease_clean -> list[str]
 tfidf_vectorizer = None
 tfidf_matrix = None
 MODEL_LOADED = False
 
 def load_or_train_models():
-    global rf_model, label_encoder, all_symptoms, df_desc, df_prec, tfidf_vectorizer, tfidf_matrix, MODEL_LOADED
+    global rf_model, label_encoder, all_symptoms, desc_records, prec_map, tfidf_vectorizer, tfidf_matrix, MODEL_LOADED
     try:
         desc_path = os.path.join(DATASETS_DIR, 'symptom_Description.csv')
         if os.path.exists(desc_path):
-            df_desc = pd.read_csv(desc_path)
-            df_desc['Disease_Clean'] = df_desc['Disease'].astype(str).str.strip().str.lower()
-            
-            # Pre-compute TF-IDF matrix for semantic matching
-            tfidf_vectorizer = TfidfVectorizer(stop_words='english', ngram_range=(1, 2))
-            tfidf_matrix = tfidf_vectorizer.fit_transform(df_desc['Description'].fillna('').astype(str))
-        else:
-            df_desc = pd.DataFrame(columns=['Disease', 'Description', 'Disease_Clean'])
-            
+            desc_records = []
+            with open(desc_path, mode='r', encoding='utf-8') as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    disease = str(row.get('Disease') or '').strip()
+                    description = str(row.get('Description') or '').strip()
+                    if disease:
+                        desc_records.append({
+                            'disease': disease,
+                            'disease_clean': disease.lower(),
+                            'description': description
+                        })
+            if desc_records:
+                tfidf_vectorizer = TfidfVectorizer(stop_words='english', ngram_range=(1, 2))
+                tfidf_matrix = tfidf_vectorizer.fit_transform([r['description'] for r in desc_records])
+
         prec_path = os.path.join(DATASETS_DIR, 'symptom_precaution.csv')
         if os.path.exists(prec_path):
-            df_prec = pd.read_csv(prec_path)
-            df_prec['Disease_Clean'] = df_prec['Disease'].astype(str).str.strip().str.lower()
-        else:
-            df_prec = pd.DataFrame(columns=['Disease', 'Precaution_1', 'Precaution_2', 'Precaution_3', 'Precaution_4', 'Disease_Clean'])
+            prec_map = {}
+            with open(prec_path, mode='r', encoding='utf-8') as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    disease = str(row.get('Disease') or '').strip().lower()
+                    if disease:
+                        precs = [
+                            str(row.get(col) or '').strip()
+                            for col in ('Precaution_1', 'Precaution_2', 'Precaution_3', 'Precaution_4')
+                        ]
+                        prec_map[disease] = [p for p in precs if p]
     except Exception as e:
         print(f"Notice: CSV metadata loading error: {e}")
 
@@ -65,21 +79,30 @@ def load_or_train_models():
             from sklearn.preprocessing import LabelEncoder
             from sklearn.ensemble import RandomForestClassifier
 
-            df = pd.read_csv(dataset_file)
-            symptom_columns = [col for col in df.columns if col.startswith('Symptom')]
+            rows = []
+            symptom_columns = []
             all_symps_set = set()
-            for col in symptom_columns:
-                for val in df[col].dropna().unique():
-                    cleaned = str(val).strip().lower().replace(' ', '_')
-                    if cleaned:
-                        all_symps_set.add(cleaned)
-            
+            with open(dataset_file, mode='r', encoding='utf-8') as f:
+                reader = csv.DictReader(f)
+                if reader.fieldnames:
+                    symptom_columns = [col for col in reader.fieldnames if col.startswith('Symptom')]
+                for row in reader:
+                    rows.append(row)
+                    for col in symptom_columns:
+                        val = (row.get(col) or '').strip().lower().replace(' ', '_')
+                        if val:
+                            all_symps_set.add(val)
+
             all_symptoms = sorted(list(all_symps_set))
             X_list = []
             y_list = []
-            for _, row in df.iterrows():
-                disease = str(row['Disease']).strip()
-                row_symps = set(str(row[c]).strip().lower().replace(' ', '_') for c in symptom_columns if pd.notna(row[c]))
+            for row in rows:
+                disease = str(row.get('Disease') or '').strip()
+                row_symps = {
+                    (row.get(c) or '').strip().lower().replace(' ', '_')
+                    for c in symptom_columns
+                    if (row.get(c) or '').strip()
+                }
                 vec = [1 if s in row_symps else 0 for s in all_symptoms]
                 X_list.append(vec)
                 y_list.append(disease)
@@ -102,7 +125,7 @@ def load_or_train_models():
         except Exception as e:
             print(f"Error training symptom ML model: {e}")
 
-    MODEL_LOADED = True if not df_desc.empty else False
+    MODEL_LOADED = bool(desc_records)
 
 load_or_train_models()
 
@@ -129,13 +152,13 @@ def predict_disease_from_symptoms(symptoms: list[str], description: str = None) 
     best_semantic_disease = None
     best_semantic_score = 0.0
 
-    if tfidf_vectorizer is not None and tfidf_matrix is not None and not df_desc.empty:
+    if tfidf_vectorizer is not None and tfidf_matrix is not None and desc_records:
         try:
             query_vec = tfidf_vectorizer.transform([full_text])
             similarities = cosine_similarity(query_vec, tfidf_matrix)[0]
             best_idx = int(np.argmax(similarities))
             best_semantic_score = float(similarities[best_idx])
-            best_semantic_disease = df_desc.iloc[best_idx]['Disease']
+            best_semantic_disease = desc_records[best_idx]['disease']
         except Exception as e:
             print(f"TF-IDF similarity calculation notice: {e}")
 
@@ -202,18 +225,12 @@ def predict_disease_from_symptoms(symptoms: list[str], description: str = None) 
     urgency = "Low"
 
     try:
-        if not df_desc.empty and 'Disease_Clean' in df_desc.columns:
-            desc_matches = df_desc[df_desc['Disease_Clean'] == disease_clean]
-            if not desc_matches.empty:
-                disease_desc = desc_matches.iloc[0]['Description']
-                if pd.notna(disease_desc):
-                    recommendations.append(f"Condition Info: {disease_desc}")
+        desc_match = next((r['description'] for r in desc_records if r['disease_clean'] == disease_clean), None)
+        if desc_match:
+            recommendations.append(f"Condition Info: {desc_match}")
 
-        if not df_prec.empty and 'Disease_Clean' in df_prec.columns:
-            prec_matches = df_prec[df_prec['Disease_Clean'] == disease_clean]
-            if not prec_matches.empty:
-                precs = prec_matches.iloc[0][['Precaution_1', 'Precaution_2', 'Precaution_3', 'Precaution_4']].dropna().tolist()
-                recommendations.extend([str(p).strip().title() for p in precs if str(p).strip()])
+        if disease_clean in prec_map:
+            recommendations.extend([p.title() for p in prec_map[disease_clean] if p])
 
         # Urgency scoring
         urgent_keywords = ['hospital', 'emergency', 'immediate', 'doctor', 'antibiotic', 'oxygen']
@@ -233,4 +250,4 @@ def predict_disease_from_symptoms(symptoms: list[str], description: str = None) 
         "confidence_score": round(float(final_confidence), 2),
         "recommendations": recommendations,
         "urgency": urgency
-    }
+    }
