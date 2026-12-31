@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from app.config import settings
@@ -39,4 +40,19 @@ app.add_middleware(
 
 @app.get("/")
 def root():
-    return {"message": "Welcome to AI Healthcare API"}
+    return {
+        "success": True,
+        "status": "deployed",
+        "message": "SmartHealthPredictor backend is deployed and running",
+        "environment": os.getenv("VERCEL_ENV", os.getenv("ENVIRONMENT", "development")),
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+@app.get("/health")
+def health_check():
+    return {
+        "success": True,
+        "status": "healthy",
+        "message": "SmartHealthPredictor backend is healthy",
+    }

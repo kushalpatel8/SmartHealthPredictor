@@ -127,14 +127,13 @@ def load_or_train_models():
 
     MODEL_LOADED = bool(desc_records)
 
-load_or_train_models()
-
-
 def predict_disease_from_symptoms(symptoms: list[str], description: str = None) -> dict:
     """
     Predict disease based on reported symptoms and/or paragraph description using
     a hybrid Random Forest and TF-IDF Semantic Engine.
     """
+    if not MODEL_LOADED:
+        load_or_train_models()
     symptoms_list = [str(s).strip() for s in (symptoms or []) if str(s).strip()]
     raw_desc = (description or "").strip()
     full_text = " ".join(symptoms_list) + (" " + raw_desc if raw_desc else "")
