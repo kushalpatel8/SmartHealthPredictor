@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:8000/api/predictions';
+const API_URL = 'https://smart-health-predictor-jz6k.vercel.app/api/predictions';
 
 export const predictionService = {
     createPrediction: async (patientId, data) => {

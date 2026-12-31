@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:8000/api/auth';
+const API_URL = 'https://smart-health-predictor-jz6k.vercel.app/api/auth';
 
 export const authService = {
     login: async (email, password) => {

@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:8000/api/patients';
+const API_URL = 'https://smart-health-predictor-jz6k.vercel.app/api/patients';
 
 export const patientService = {
     getAllPatients: async () => {
