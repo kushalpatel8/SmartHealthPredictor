@@ -1,8 +1,8 @@
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
-    MONGODB_URI: str
-    CLERK_SECRET_KEY: str
+    MONGODB_URI: str = ""
+    CLERK_SECRET_KEY: str = ""
     MAX_UPLOAD_SIZE_MB: int = 10
     
     class Config:
