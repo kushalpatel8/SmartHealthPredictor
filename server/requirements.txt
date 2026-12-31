@@ -17,7 +17,7 @@ joblib
 opencv-python-headless
 
 # Data Validation
-pydantic
+pydantic[email]
 pydantic-settings
 
 # Authentication & Security
